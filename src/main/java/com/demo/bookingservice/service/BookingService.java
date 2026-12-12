@@ -23,6 +23,7 @@ import com.demo.bookingservice.dto.BookingRequestDto;
 import com.demo.bookingservice.dto.ContinueBookingDto;
 import com.demo.bookingservice.dto.ResponseStructure;
 import com.demo.bookingservice.entity.Booking;
+import com.demo.bookingservice.exception.BookingNotFoundException;
 import com.demo.bookingservice.repository.BookingRepository;
 import com.demo.bookingservice.util.BookingStatus;
 
@@ -570,7 +571,23 @@ public class BookingService {
         Booking b = bookingRepository
                 .findById((long) bookingid)
                 .orElseThrow(() ->
-                        new RuntimeException("Booking not found"));
+                        new BookingNotFoundException("Booking not found"));
+
+        b.setBookingStatus(BookingStatus.COMPLETED.name());
+        b.setCompletedAt(LocalDateTime.now());
+        bookingRepository.save(b);
+
+        // Notify RiderService so the rider becomes available again
+        if (b.getRiderId() != null && b.getRiderId() > 0) {
+            try {
+                org.springframework.web.client.RestTemplate restTemplate =
+                        new org.springframework.web.client.RestTemplate();
+                String riderUrl = "http://localhost:8083/rider/completeride?riderid=" + b.getRiderId();
+                restTemplate.postForObject(riderUrl, null, String.class);
+            } catch (Exception e) {
+                System.err.println("Warning: Could not notify RiderService: " + e.getMessage());
+            }
+        }
 
         // Booking status
         b.setBookingStatus(
@@ -579,12 +596,11 @@ public class BookingService {
 
         // Completed time
         b.setCompletedAt(LocalDateTime.now());
-
         bookingRepository.save(b);
 
         // Rider Service
         // use b.getRiderId() to send riderId
 
         return "Ride Completed";
-    }
+     }
 }
